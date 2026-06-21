@@ -1,6 +1,6 @@
 # ─── WiFi ───────────────────────────────────────────────
-WIFI_SSID     = "YourWiFiName"
-WIFI_PASSWORD = "YourWiFiPassword"
+WIFI_SSID     = "S26"
+WIFI_PASSWORD = "Miraj@5634"
 WIFI_TIMEOUT  = 20          # seconds before giving up
 
 # ─── Backend API ─────────────────────────────────────────
