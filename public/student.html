@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Student Dashboard – RTS Attendance</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 font-sans">
+
+<div class="flex h-screen overflow-hidden">
+<!-- Sidebar -->
+<aside class="w-64 bg-blue-900 text-white flex flex-col flex-shrink-0">
+  <div class="p-6 border-b border-blue-800">
+    <h1 class="text-lg font-bold">RTS Attendance</h1>
+    <p class="text-xs text-blue-300 mt-1">Student Portal</p>
+  </div>
+  <nav class="flex-1 p-4 space-y-1">
+    <button onclick="showTab('overview')" class="nav-btn w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-blue-800 bg-blue-800" data-tab="overview">📊 My Attendance</button>
+    <button onclick="showTab('history')" class="nav-btn w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-blue-800" data-tab="history">📅 History</button>
+  </nav>
+  <div class="p-4 border-t border-blue-800">
+    <p id="studentName" class="text-sm text-blue-200 truncate"></p>
+    <p id="studentRoll" class="text-xs text-blue-400 mt-0.5"></p>
+    <button onclick="logout()" class="mt-2 text-xs text-red-300 hover:text-red-200">Sign out</button>
+  </div>
+</aside>
+
+<!-- Main -->
+<main class="flex-1 overflow-y-auto p-6">
+
+  <!-- OVERVIEW -->
+  <div id="tab-overview" class="tab-content">
+    <h2 class="text-2xl font-bold text-gray-800 mb-2">My Attendance</h2>
+    <p class="text-sm text-gray-500 mb-6">Attendance is recorded automatically when you scan your NFC card.</p>
+
+    <div id="subjectCards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div class="bg-white rounded-xl p-5 shadow-sm text-gray-400 text-sm">Loading subjects…</div>
+    </div>
+  </div>
+
+  <!-- HISTORY -->
+  <div id="tab-history" class="tab-content hidden">
+    <h2 class="text-2xl font-bold text-gray-800 mb-6">Attendance History</h2>
+    <div class="mb-4">
+      <select id="histSubjectFilter" onchange="loadHistory()" class="border rounded-lg px-3 py-2 text-sm">
+        <option value="">All subjects</option>
+      </select>
+    </div>
+    <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+      <table class="w-full text-sm">
+        <thead class="bg-gray-50 text-gray-600 uppercase text-xs">
+          <tr>
+            <th class="text-left px-5 py-3">Subject</th>
+            <th class="text-left px-5 py-3">Date</th>
+            <th class="text-left px-5 py-3">Scanned At</th>
+            <th class="text-left px-5 py-3">Status</th>
+          </tr>
+        </thead>
+        <tbody id="historyTable" class="divide-y divide-gray-100">
+          <tr><td colspan="4" class="px-5 py-4 text-gray-400">Loading…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</main>
+</div>
+
+<script>
+const API = '';
+let token = localStorage.getItem('rts_token');
+let user = JSON.parse(localStorage.getItem('rts_user') || 'null');
+
+if (!user || user.role !== 'student') { window.location.href = '/index.html'; }
+document.getElementById('studentName').textContent = user?.name || 'Student';
+
+const headers = () => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${token}` });
+const api = async (path, opts = {}) => {
+  const r = await fetch(`${API}${path}`, { ...opts, headers: { ...headers(), ...(opts.headers || {}) } });
+  return r.json();
+};
+
+function showTab(name) {
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+  document.getElementById(`tab-${name}`).classList.remove('hidden');
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.classList.toggle('bg-blue-800', btn.dataset.tab === name);
+  });
+  if (name === 'overview') loadOverview();
+  if (name === 'history') { loadHistorySubjects(); loadHistory(); }
+}
+
+function logout() { localStorage.clear(); window.location.href = '/index.html'; }
+
+function pctColor(pct) {
+  if (pct >= 75) return 'text-green-600';
+  if (pct >= 50) return 'text-yellow-600';
+  return 'text-red-600';
+}
+function barColor(pct) {
+  if (pct >= 75) return 'bg-green-500';
+  if (pct >= 50) return 'bg-yellow-500';
+  return 'bg-red-500';
+}
+
+// ─── Overview ─────────────────────────────────────────────
+async function loadOverview() {
+  const data = await api(`/api/students/${user.profileId}/attendance`);
+  const subjects = data.subjects || [];
+  const el = document.getElementById('subjectCards');
+  if (!subjects.length) {
+    el.innerHTML = '<div class="bg-white rounded-xl p-5 shadow-sm text-gray-400 text-sm col-span-3">You are not enrolled in any subjects yet. Ask your admin to enroll you.</div>';
+    return;
+  }
+  el.innerHTML = subjects.map(s => {
+    const pct = s.percentage || 0;
+    return `
+    <div class="bg-white rounded-xl p-5 shadow-sm">
+      <p class="text-xs text-gray-400 uppercase tracking-wide">${s.code || ''}</p>
+      <h4 class="font-semibold text-gray-800 mt-1">${s.name}</h4>
+      <div class="mt-4">
+        <div class="flex justify-between items-center mb-1">
+          <span class="text-xs text-gray-500">${s.attended || 0} / ${s.total || 0} sessions</span>
+          <span class="font-bold text-lg ${pctColor(pct)}">${pct}%</span>
+        </div>
+        <div class="w-full bg-gray-100 rounded-full h-2">
+          <div class="${barColor(pct)} h-2 rounded-full transition-all" style="width:${Math.min(pct,100)}%"></div>
+        </div>
+        <p class="text-xs mt-2 ${pct >= 75 ? 'text-green-600' : 'text-red-600'}">
+          ${pct >= 75 ? '✓ Good standing' : pct >= 50 ? '⚠ At risk' : '✗ Below minimum'}
+        </p>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ─── History ──────────────────────────────────────────────
+async function loadHistorySubjects() {
+  const data = await api(`/api/students/${user.profileId}/attendance`);
+  const subjects = data.subjects || [];
+  const sel = document.getElementById('histSubjectFilter');
+  sel.innerHTML = '<option value="">All subjects</option>' + subjects.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+}
+
+async function loadHistory() {
+  const subjectId = document.getElementById('histSubjectFilter').value;
+  const url = `/api/attendance?studentId=${user.profileId}` + (subjectId ? `&subjectId=${subjectId}` : '');
+  const data = await api(url);
+  const records = data.records || [];
+  const tb = document.getElementById('historyTable');
+  tb.innerHTML = records.length ? records.map(r => `
+    <tr class="hover:bg-gray-50">
+      <td class="px-5 py-3 font-medium">${r.subjectName || r.subjectId || '—'}</td>
+      <td class="px-5 py-3 text-gray-500">${r.sessionDate ? new Date(r.sessionDate).toLocaleDateString() : '—'}</td>
+      <td class="px-5 py-3 text-gray-500">${r.scannedAt ? new Date(r.scannedAt).toLocaleTimeString() : '—'}</td>
+      <td class="px-5 py-3"><span class="bg-green-100 text-green-700 text-xs px-2 py-1 rounded-full">Present</span></td>
+    </tr>`).join('') : '<tr><td colspan="4" class="px-5 py-4 text-gray-400">No attendance records yet.</td></tr>';
+}
+
+// ─── Init ─────────────────────────────────────────────────
+showTab('overview');
+</script>
+</body>
+</html>

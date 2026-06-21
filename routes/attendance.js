@@ -4,7 +4,7 @@ const { auth } = require('../middleware/auth');
 
 const router = express.Router();
 
-// NFC scan from Pico W
+// NFC scan from Pico W (no JWT — uses device token)
 router.post('/scan', async (req, res) => {
   try {
     const { deviceToken, cardUid } = req.body;
@@ -15,7 +15,6 @@ router.post('/scan', async (req, res) => {
 
     const uid = cardUid.toUpperCase().trim();
 
-    // 1. Find student by NFC card
     const studentIdSnap = await db.ref(`nfcIndex/${uid}`).get();
     if (!studentIdSnap.exists())
       return res.status(404).json({ success: false, message: 'Card not registered to any student' });
@@ -30,7 +29,6 @@ router.post('/scan', async (req, res) => {
     if (subjectIds.length === 0)
       return res.status(404).json({ success: false, message: 'Not enrolled in any subject' });
 
-    // 2. Find active session for any of student's subjects
     let sessionId = null;
     for (const subjectId of subjectIds) {
       const activeSnap = await db.ref(`activeSessions/${subjectId}`).get();
@@ -42,37 +40,35 @@ router.post('/scan', async (req, res) => {
     const sessionSnap = await db.ref(`sessions/${sessionId}`).get();
     const session = sessionSnap.val();
 
-    // 3. Check if already marked (direct path lookup — no index needed)
     const existingSnap = await db.ref(`attendance/${sessionId}/${studentId}`).get();
     if (existingSnap.exists()) {
       return res.json({
         success: false, already: true,
         message: `Already marked for ${session.subjectName}`,
-        student: { name: student.name, studentNumber: student.studentNumber }
+        student: { name: student.name, rollNumber: student.rollNumber }
       });
     }
 
-    // 4. Mark attendance
     const now = new Date().toISOString();
     await db.ref(`attendance/${sessionId}/${studentId}`).set({
-      studentName: student.name, studentNumber: student.studentNumber,
-      nfcCardId: uid, timestamp: now,
-      subjectId: session.subjectId, subjectName: session.subjectName
+      studentName: student.name, rollNumber: student.rollNumber,
+      nfcCardId: uid, scannedAt: now,
+      subjectId: session.subjectId, subjectName: session.subjectName,
+      sessionDate: session.date
     });
 
-    // 5. Update student's attendance index (for history queries)
     await db.ref(`studentAttendance/${studentId}/${sessionId}`).set({
-      subjectId: session.subjectId, subjectName: session.subjectName, timestamp: now
+      subjectId: session.subjectId, subjectName: session.subjectName,
+      scannedAt: now, sessionDate: session.date
     });
 
-    // 6. Increment session count
     const countSnap = await db.ref(`sessions/${sessionId}/attendanceCount`).get();
     await db.ref(`sessions/${sessionId}/attendanceCount`).set((countSnap.val() || 0) + 1);
 
     res.json({
       success: true,
       message: `Present: ${student.name}`,
-      student: { name: student.name, studentNumber: student.studentNumber },
+      student: { name: student.name, rollNumber: student.rollNumber },
       subject: session.subjectName,
       session: { id: sessionId }
     });
@@ -82,66 +78,67 @@ router.post('/scan', async (req, res) => {
   }
 });
 
-// Get attendance for a session
-router.get('/session/:sessionId', auth, async (req, res) => {
+// Generic GET /api/attendance with optional query params: sessionId, studentId, subjectId
+router.get('/', auth, async (req, res) => {
   try {
-    const snap = await db.ref(`attendance/${req.params.sessionId}`).get();
-    if (!snap.exists()) return res.json([]);
-    const records = [];
-    snap.forEach(c => records.push({ studentId: c.key, ...c.val() }));
-    records.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
-    res.json(records);
-  } catch (err) { res.status(500).json({ error: err.message }); }
-});
+    const { sessionId, studentId, subjectId } = req.query;
 
-// Get all attendance for a subject
-router.get('/subject/:subjectId', auth, async (req, res) => {
-  try {
-    const sessionsSnap = await db.ref(`subjectSessions/${req.params.subjectId}`).get();
-    if (!sessionsSnap.exists()) return res.json([]);
+    // By session
+    if (sessionId) {
+      const snap = await db.ref(`attendance/${sessionId}`).get();
+      if (!snap.exists()) return res.json({ records: [] });
+      const records = [];
+      snap.forEach(c => records.push({ studentId: c.key, sessionId, ...c.val() }));
+      records.sort((a, b) => new Date(a.scannedAt) - new Date(b.scannedAt));
+      return res.json({ records });
+    }
 
+    // By student
+    if (studentId) {
+      if (req.user.role === 'student' && req.user.profileId !== studentId)
+        return res.status(403).json({ error: 'Forbidden' });
+      const snap = await db.ref(`studentAttendance/${studentId}`).get();
+      if (!snap.exists()) return res.json({ records: [] });
+      const records = [];
+      snap.forEach(c => {
+        const v = c.val();
+        if (!subjectId || v.subjectId === subjectId)
+          records.push({ sessionId: c.key, studentId, ...v });
+      });
+      records.sort((a, b) => new Date(b.scannedAt) - new Date(a.scannedAt));
+      return res.json({ records });
+    }
+
+    // By subject (admin/professor)
+    if (subjectId) {
+      const sessionsSnap = await db.ref(`subjectSessions/${subjectId}`).get();
+      if (!sessionsSnap.exists()) return res.json({ records: [] });
+      const records = [];
+      const fetches = [];
+      sessionsSnap.forEach(c => {
+        fetches.push(db.ref(`attendance/${c.key}`).get().then(snap => {
+          if (snap.exists()) snap.forEach(r => records.push({ sessionId: c.key, studentId: r.key, ...r.val() }));
+        }));
+      });
+      await Promise.all(fetches);
+      records.sort((a, b) => new Date(b.scannedAt) - new Date(a.scannedAt));
+      return res.json({ records });
+    }
+
+    // Admin: all attendance (across all sessions) — limited for performance
+    if (req.user.role !== 'admin') return res.status(403).json({ error: 'Forbidden' });
+    const sessSnap = await db.ref('sessions').get();
+    if (!sessSnap.exists()) return res.json({ records: [] });
     const records = [];
     const fetches = [];
-    sessionsSnap.forEach(c => {
+    sessSnap.forEach(c => {
       fetches.push(db.ref(`attendance/${c.key}`).get().then(snap => {
         if (snap.exists()) snap.forEach(r => records.push({ sessionId: c.key, studentId: r.key, ...r.val() }));
       }));
     });
     await Promise.all(fetches);
-    records.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
-    res.json(records);
-  } catch (err) { res.status(500).json({ error: err.message }); }
-});
-
-// Get attendance history for a student
-router.get('/student/:studentId', auth, async (req, res) => {
-  try {
-    if (req.user.role === 'student' && req.user.profileId !== req.params.studentId)
-      return res.status(403).json({ error: 'Forbidden' });
-
-    const snap = await db.ref(`studentAttendance/${req.params.studentId}`).get();
-    if (!snap.exists()) return res.json([]);
-    const records = [];
-    snap.forEach(c => records.push({ sessionId: c.key, ...c.val() }));
-    records.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
-    res.json(records);
-  } catch (err) { res.status(500).json({ error: err.message }); }
-});
-
-// Attendance percentage for a student in a subject
-router.get('/stats/:studentId/:subjectId', auth, async (req, res) => {
-  try {
-    const { studentId, subjectId } = req.params;
-    const sessionsSnap = await db.ref(`subjectSessions/${subjectId}`).get();
-    const totalSessions = sessionsSnap.exists() ? Object.keys(sessionsSnap.val()).length : 0;
-
-    const attendSnap = await db.ref(`studentAttendance/${studentId}`).get();
-    let attended = 0;
-    if (attendSnap.exists()) {
-      attendSnap.forEach(c => { if (c.val().subjectId === subjectId) attended++; });
-    }
-    const percentage = totalSessions > 0 ? Math.round((attended / totalSessions) * 100) : 0;
-    res.json({ attended, totalSessions, percentage });
+    records.sort((a, b) => new Date(b.scannedAt) - new Date(a.scannedAt));
+    res.json({ records: records.slice(0, 200) });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

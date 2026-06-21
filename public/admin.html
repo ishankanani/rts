@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Dashboard – RTS Attendance</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 font-sans">
+
+<!-- Sidebar -->
+<div class="flex h-screen overflow-hidden">
+<aside class="w-64 bg-blue-900 text-white flex flex-col flex-shrink-0">
+  <div class="p-6 border-b border-blue-800">
+    <h1 class="text-lg font-bold">RTS Attendance</h1>
+    <p class="text-xs text-blue-300 mt-1">Admin Portal</p>
+  </div>
+  <nav class="flex-1 p-4 space-y-1">
+    <button onclick="showTab('overview')" class="nav-btn w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-blue-800 transition" data-tab="overview">📊 Overview</button>
+    <button onclick="showTab('students')" class="nav-btn w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-blue-800 transition" data-tab="students">👤 Students</button>
+    <button onclick="showTab('professors')" class="nav-btn w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-blue-800 transition" data-tab="professors">👨‍🏫 Professors</button>
+    <button onclick="showTab('subjects')" class="nav-btn w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-blue-800 transition" data-tab="subjects">📚 Subjects</button>
+    <button onclick="showTab('attendance')" class="nav-btn w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-blue-800 transition" data-tab="attendance">✅ Attendance</button>
+  </nav>
+  <div class="p-4 border-t border-blue-800">
+    <p id="adminName" class="text-sm text-blue-200 truncate"></p>
+    <button onclick="logout()" class="mt-2 text-xs text-red-300 hover:text-red-200">Sign out</button>
+  </div>
+</aside>
+
+<!-- Main -->
+<main class="flex-1 overflow-y-auto p-6">
+
+  <!-- OVERVIEW -->
+  <div id="tab-overview" class="tab-content">
+    <h2 class="text-2xl font-bold text-gray-800 mb-6">Overview</h2>
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      <div class="bg-white rounded-xl p-5 shadow-sm">
+        <p class="text-xs text-gray-500 uppercase tracking-wide">Students</p>
+        <p id="stat-students" class="text-3xl font-bold text-blue-900 mt-1">–</p>
+      </div>
+      <div class="bg-white rounded-xl p-5 shadow-sm">
+        <p class="text-xs text-gray-500 uppercase tracking-wide">Professors</p>
+        <p id="stat-professors" class="text-3xl font-bold text-blue-900 mt-1">–</p>
+      </div>
+      <div class="bg-white rounded-xl p-5 shadow-sm">
+        <p class="text-xs text-gray-500 uppercase tracking-wide">Subjects</p>
+        <p id="stat-subjects" class="text-3xl font-bold text-blue-900 mt-1">–</p>
+      </div>
+      <div class="bg-white rounded-xl p-5 shadow-sm">
+        <p class="text-xs text-gray-500 uppercase tracking-wide">Active Sessions</p>
+        <p id="stat-sessions" class="text-3xl font-bold text-green-600 mt-1">–</p>
+      </div>
+    </div>
+    <div class="bg-white rounded-xl p-5 shadow-sm">
+      <h3 class="font-semibold text-gray-700 mb-3">Active Sessions Now</h3>
+      <div id="activeSessions" class="text-sm text-gray-500">Loading…</div>
+    </div>
+  </div>
+
+  <!-- STUDENTS -->
+  <div id="tab-students" class="tab-content hidden">
+    <div class="flex items-center justify-between mb-6">
+      <h2 class="text-2xl font-bold text-gray-800">Students</h2>
+      <button onclick="toggleModal('modalAddStudent')" class="bg-blue-900 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-800">+ Add Student</button>
+    </div>
+    <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+      <table class="w-full text-sm">
+        <thead class="bg-gray-50 text-gray-600 uppercase text-xs">
+          <tr>
+            <th class="text-left px-5 py-3">Name</th>
+            <th class="text-left px-5 py-3">Email</th>
+            <th class="text-left px-5 py-3">Roll No.</th>
+            <th class="text-left px-5 py-3">NFC Card</th>
+          </tr>
+        </thead>
+        <tbody id="studentTable" class="divide-y divide-gray-100">
+          <tr><td colspan="4" class="px-5 py-4 text-gray-400">Loading…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- PROFESSORS -->
+  <div id="tab-professors" class="tab-content hidden">
+    <div class="flex items-center justify-between mb-6">
+      <h2 class="text-2xl font-bold text-gray-800">Professors</h2>
+      <button onclick="toggleModal('modalAddProfessor')" class="bg-blue-900 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-800">+ Add Professor</button>
+    </div>
+    <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+      <table class="w-full text-sm">
+        <thead class="bg-gray-50 text-gray-600 uppercase text-xs">
+          <tr>
+            <th class="text-left px-5 py-3">Name</th>
+            <th class="text-left px-5 py-3">Email</th>
+            <th class="text-left px-5 py-3">Department</th>
+          </tr>
+        </thead>
+        <tbody id="professorTable" class="divide-y divide-gray-100">
+          <tr><td colspan="3" class="px-5 py-4 text-gray-400">Loading…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- SUBJECTS -->
+  <div id="tab-subjects" class="tab-content hidden">
+    <div class="flex items-center justify-between mb-6">
+      <h2 class="text-2xl font-bold text-gray-800">Subjects</h2>
+      <button onclick="toggleModal('modalAddSubject')" class="bg-blue-900 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-800">+ Create Subject</button>
+    </div>
+    <div id="subjectCards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+    <!-- Enroll student panel -->
+    <div class="mt-6 bg-white rounded-xl shadow-sm p-5">
+      <h3 class="font-semibold text-gray-700 mb-4">Enroll Student in Subject</h3>
+      <div class="flex gap-3 flex-wrap">
+        <select id="enrollSubjectId" class="border rounded-lg px-3 py-2 text-sm flex-1">
+          <option value="">Select subject…</option>
+        </select>
+        <select id="enrollStudentId" class="border rounded-lg px-3 py-2 text-sm flex-1">
+          <option value="">Select student…</option>
+        </select>
+        <button onclick="enrollStudent()" class="bg-green-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-green-700">Enroll</button>
+      </div>
+      <p id="enrollMsg" class="text-sm mt-2"></p>
+    </div>
+  </div>
+
+  <!-- ATTENDANCE -->
+  <div id="tab-attendance" class="tab-content hidden">
+    <h2 class="text-2xl font-bold text-gray-800 mb-6">Attendance Records</h2>
+    <div class="bg-white rounded-xl shadow-sm p-5 mb-4">
+      <div class="flex gap-3 flex-wrap items-end">
+        <div>
+          <label class="block text-xs text-gray-500 mb-1">Subject</label>
+          <select id="attSubjectFilter" class="border rounded-lg px-3 py-2 text-sm">
+            <option value="">All subjects</option>
+          </select>
+        </div>
+        <button onclick="loadAttendance()" class="bg-blue-900 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-800">Load Records</button>
+      </div>
+    </div>
+    <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+      <table class="w-full text-sm">
+        <thead class="bg-gray-50 text-gray-600 uppercase text-xs">
+          <tr>
+            <th class="text-left px-5 py-3">Student</th>
+            <th class="text-left px-5 py-3">Subject</th>
+            <th class="text-left px-5 py-3">Session Date</th>
+            <th class="text-left px-5 py-3">Scanned At</th>
+          </tr>
+        </thead>
+        <tbody id="attendanceTable" class="divide-y divide-gray-100">
+          <tr><td colspan="4" class="px-5 py-4 text-gray-400">Select a filter and click Load Records.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</main>
+</div>
+
+<!-- Modal: Add Student -->
+<div id="modalAddStudent" class="fixed inset-0 bg-black/50 flex items-center justify-center hidden z-50">
+  <div class="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl">
+    <h3 class="text-lg font-semibold mb-4">Add New Student</h3>
+    <form onsubmit="addStudent(event)" class="space-y-3">
+      <input required id="sName" placeholder="Full Name" class="w-full border rounded-lg px-4 py-2 text-sm">
+      <input required id="sEmail" type="email" placeholder="Email" class="w-full border rounded-lg px-4 py-2 text-sm">
+      <input required id="sPassword" type="password" placeholder="Password" class="w-full border rounded-lg px-4 py-2 text-sm">
+      <input required id="sRoll" placeholder="Roll Number (e.g. CS2021001)" class="w-full border rounded-lg px-4 py-2 text-sm">
+      <input required id="sNfc" placeholder="NFC Card UID (e.g. A1B2C3D4)" class="w-full border rounded-lg px-4 py-2 text-sm">
+      <p id="studentMsg" class="text-sm"></p>
+      <div class="flex gap-3 pt-2">
+        <button type="submit" class="flex-1 bg-blue-900 text-white py-2 rounded-lg font-medium text-sm hover:bg-blue-800">Add Student</button>
+        <button type="button" onclick="toggleModal('modalAddStudent')" class="flex-1 border py-2 rounded-lg text-sm hover:bg-gray-50">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Add Professor -->
+<div id="modalAddProfessor" class="fixed inset-0 bg-black/50 flex items-center justify-center hidden z-50">
+  <div class="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl">
+    <h3 class="text-lg font-semibold mb-4">Add New Professor</h3>
+    <form onsubmit="addProfessor(event)" class="space-y-3">
+      <input required id="pName" placeholder="Full Name" class="w-full border rounded-lg px-4 py-2 text-sm">
+      <input required id="pEmail" type="email" placeholder="Email" class="w-full border rounded-lg px-4 py-2 text-sm">
+      <input required id="pPassword" type="password" placeholder="Password" class="w-full border rounded-lg px-4 py-2 text-sm">
+      <input id="pDept" placeholder="Department (optional)" class="w-full border rounded-lg px-4 py-2 text-sm">
+      <p id="professorMsg" class="text-sm"></p>
+      <div class="flex gap-3 pt-2">
+        <button type="submit" class="flex-1 bg-blue-900 text-white py-2 rounded-lg font-medium text-sm hover:bg-blue-800">Add Professor</button>
+        <button type="button" onclick="toggleModal('modalAddProfessor')" class="flex-1 border py-2 rounded-lg text-sm hover:bg-gray-50">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Add Subject -->
+<div id="modalAddSubject" class="fixed inset-0 bg-black/50 flex items-center justify-center hidden z-50">
+  <div class="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl">
+    <h3 class="text-lg font-semibold mb-4">Create Subject</h3>
+    <form onsubmit="addSubject(event)" class="space-y-3">
+      <input required id="subName" placeholder="Subject Name (e.g. Embedded Systems)" class="w-full border rounded-lg px-4 py-2 text-sm">
+      <input required id="subCode" placeholder="Subject Code (e.g. ES301)" class="w-full border rounded-lg px-4 py-2 text-sm">
+      <select id="subProfessor" class="w-full border rounded-lg px-4 py-2 text-sm">
+        <option value="">Assign professor (optional)</option>
+      </select>
+      <p id="subjectMsg" class="text-sm"></p>
+      <div class="flex gap-3 pt-2">
+        <button type="submit" class="flex-1 bg-blue-900 text-white py-2 rounded-lg font-medium text-sm hover:bg-blue-800">Create</button>
+        <button type="button" onclick="toggleModal('modalAddSubject')" class="flex-1 border py-2 rounded-lg text-sm hover:bg-gray-50">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+const API = '';
+let token = localStorage.getItem('rts_token');
+let user = JSON.parse(localStorage.getItem('rts_user') || 'null');
+
+if (!user || user.role !== 'admin') { window.location.href = '/index.html'; }
+document.getElementById('adminName').textContent = user?.name || 'Admin';
+
+const headers = () => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${token}` });
+const api = async (path, opts = {}) => {
+  const r = await fetch(`${API}${path}`, { ...opts, headers: { ...headers(), ...(opts.headers || {}) } });
+  return r.json();
+};
+
+// ─── Tab switching ────────────────────────────────────────
+function showTab(name) {
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+  document.getElementById(`tab-${name}`).classList.remove('hidden');
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.classList.toggle('bg-blue-800', btn.dataset.tab === name);
+  });
+  if (name === 'overview') loadOverview();
+  if (name === 'students') loadStudents();
+  if (name === 'professors') loadProfessors();
+  if (name === 'subjects') loadSubjects();
+  if (name === 'attendance') loadSubjectFilter();
+}
+
+function toggleModal(id) {
+  document.getElementById(id).classList.toggle('hidden');
+}
+
+function logout() {
+  localStorage.clear();
+  window.location.href = '/index.html';
+}
+
+// ─── Overview ─────────────────────────────────────────────
+async function loadOverview() {
+  const [students, professors, subjects, sessions] = await Promise.all([
+    api('/api/students'), api('/api/professors'), api('/api/subjects'), api('/api/sessions/active')
+  ]);
+  document.getElementById('stat-students').textContent = (students.students || []).length;
+  document.getElementById('stat-professors').textContent = (professors.professors || []).length;
+  document.getElementById('stat-subjects').textContent = (subjects.subjects || []).length;
+  const active = sessions.sessions || [];
+  document.getElementById('stat-sessions').textContent = active.length;
+  const el = document.getElementById('activeSessions');
+  if (!active.length) { el.innerHTML = '<p class="text-gray-400">No active sessions right now.</p>'; return; }
+  el.innerHTML = active.map(s => `
+    <div class="flex items-center justify-between py-2 border-b last:border-0">
+      <span class="font-medium">${s.subjectName || s.subjectId}</span>
+      <span class="text-xs bg-green-100 text-green-700 px-2 py-1 rounded-full">Live</span>
+    </div>`).join('');
+}
+
+// ─── Students ─────────────────────────────────────────────
+async function loadStudents() {
+  const data = await api('/api/students');
+  const list = data.students || [];
+  const tb = document.getElementById('studentTable');
+  tb.innerHTML = list.length ? list.map(s => `
+    <tr class="hover:bg-gray-50">
+      <td class="px-5 py-3 font-medium">${s.name}</td>
+      <td class="px-5 py-3 text-gray-500">${s.email}</td>
+      <td class="px-5 py-3 text-gray-500">${s.rollNumber || s.studentNumber || '—'}</td>
+      <td class="px-5 py-3 font-mono text-xs bg-gray-50">${s.nfcCardId || '—'}</td>
+    </tr>`).join('') : '<tr><td colspan="4" class="px-5 py-4 text-gray-400">No students yet.</td></tr>';
+
+  // Populate enroll dropdowns
+  const sel = document.getElementById('enrollStudentId');
+  sel.innerHTML = '<option value="">Select student…</option>' + list.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+}
+
+async function addStudent(e) {
+  e.preventDefault();
+  const msg = document.getElementById('studentMsg');
+  const data = await api('/api/students', {
+    method: 'POST',
+    body: JSON.stringify({ name: sName.value, email: sEmail.value, password: sPassword.value, rollNumber: sRoll.value.trim(), nfcCardId: sNfc.value.trim() })
+  });
+  if (data.student) {
+    msg.className = 'text-sm text-green-600';
+    msg.textContent = `✓ ${data.student.name} added!`;
+    e.target.reset();
+    setTimeout(() => { toggleModal('modalAddStudent'); loadStudents(); }, 1000);
+  } else {
+    msg.className = 'text-sm text-red-600';
+    msg.textContent = data.error || 'Failed to add student';
+  }
+}
+
+// ─── Professors ───────────────────────────────────────────
+async function loadProfessors() {
+  const data = await api('/api/professors');
+  const list = data.professors || [];
+  const tb = document.getElementById('professorTable');
+  tb.innerHTML = list.length ? list.map(p => `
+    <tr class="hover:bg-gray-50">
+      <td class="px-5 py-3 font-medium">${p.name}</td>
+      <td class="px-5 py-3 text-gray-500">${p.email}</td>
+      <td class="px-5 py-3 text-gray-500">${p.department || '—'}</td>
+    </tr>`).join('') : '<tr><td colspan="3" class="px-5 py-4 text-gray-400">No professors yet.</td></tr>';
+
+  const sel = document.getElementById('subProfessor');
+  sel.innerHTML = '<option value="">Assign professor (optional)</option>' + list.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+}
+
+async function addProfessor(e) {
+  e.preventDefault();
+  const msg = document.getElementById('professorMsg');
+  const data = await api('/api/professors', {
+    method: 'POST',
+    body: JSON.stringify({ name: pName.value, email: pEmail.value, password: pPassword.value, department: pDept.value })
+  });
+  if (data.professor) {
+    msg.className = 'text-sm text-green-600';
+    msg.textContent = `✓ ${data.professor.name} added!`;
+    e.target.reset();
+    setTimeout(() => { toggleModal('modalAddProfessor'); loadProfessors(); }, 1000);
+  } else {
+    msg.className = 'text-sm text-red-600';
+    msg.textContent = data.error || 'Failed to add professor';
+  }
+}
+
+// ─── Subjects ─────────────────────────────────────────────
+async function loadSubjects() {
+  const [subjData, profData, studData] = await Promise.all([api('/api/subjects'), api('/api/professors'), api('/api/students')]);
+  const subjects = subjData.subjects || [];
+  const profs = profData.professors || [];
+  const studs = studData.students || [];
+
+  const profMap = {};
+  profs.forEach(p => { profMap[p.id] = p.name; });
+
+  const container = document.getElementById('subjectCards');
+  container.innerHTML = subjects.length ? subjects.map(s => `
+    <div class="bg-white rounded-xl p-5 shadow-sm">
+      <p class="text-xs text-gray-400 uppercase tracking-wide">${s.code || ''}</p>
+      <h4 class="font-semibold text-gray-800 mt-1">${s.name}</h4>
+      <p class="text-sm text-gray-500 mt-1">Professor: ${profMap[s.professorId] || 'Unassigned'}</p>
+      <p class="text-sm text-gray-500">Students: ${s.enrolledCount || Object.keys(s.enrolledStudents || {}).length}</p>
+    </div>`).join('') : '<p class="text-gray-400 text-sm">No subjects yet.</p>';
+
+  // Enroll dropdowns
+  const subSel = document.getElementById('enrollSubjectId');
+  subSel.innerHTML = '<option value="">Select subject…</option>' + subjects.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+  const attSel = document.getElementById('attSubjectFilter');
+  if (attSel) attSel.innerHTML = '<option value="">All subjects</option>' + subjects.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+
+  // Prof select in modal
+  const profSel = document.getElementById('subProfessor');
+  profSel.innerHTML = '<option value="">Assign professor (optional)</option>' + profs.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+
+  // Student select
+  const studSel = document.getElementById('enrollStudentId');
+  studSel.innerHTML = '<option value="">Select student…</option>' + studs.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+}
+
+async function addSubject(e) {
+  e.preventDefault();
+  const msg = document.getElementById('subjectMsg');
+  const data = await api('/api/subjects', {
+    method: 'POST',
+    body: JSON.stringify({ name: subName.value, code: subCode.value, professorId: subProfessor.value || undefined })
+  });
+  if (data.subject) {
+    msg.className = 'text-sm text-green-600';
+    msg.textContent = `✓ ${data.subject.name} created!`;
+    e.target.reset();
+    setTimeout(() => { toggleModal('modalAddSubject'); loadSubjects(); }, 1000);
+  } else {
+    msg.className = 'text-sm text-red-600';
+    msg.textContent = data.error || 'Failed to create subject';
+  }
+}
+
+async function enrollStudent() {
+  const subjectId = document.getElementById('enrollSubjectId').value;
+  const studentId = document.getElementById('enrollStudentId').value;
+  const msg = document.getElementById('enrollMsg');
+  if (!subjectId || !studentId) { msg.className = 'text-sm text-red-600'; msg.textContent = 'Select both subject and student.'; return; }
+  const data = await api(`/api/subjects/${subjectId}/students`, { method: 'POST', body: JSON.stringify({ studentId }) });
+  if (data.success || data.message) {
+    msg.className = 'text-sm text-green-600';
+    msg.textContent = '✓ ' + (data.message || 'Enrolled successfully');
+    loadSubjects();
+  } else {
+    msg.className = 'text-sm text-red-600';
+    msg.textContent = data.error || 'Enrollment failed';
+  }
+}
+
+// ─── Attendance ───────────────────────────────────────────
+async function loadSubjectFilter() {
+  const data = await api('/api/subjects');
+  const sel = document.getElementById('attSubjectFilter');
+  sel.innerHTML = '<option value="">All subjects</option>' + (data.subjects || []).map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+}
+
+async function loadAttendance() {
+  const subjectId = document.getElementById('attSubjectFilter').value;
+  const url = subjectId ? `/api/attendance?subjectId=${subjectId}` : '/api/attendance';
+  const data = await api(url);
+  const records = data.records || [];
+  const tb = document.getElementById('attendanceTable');
+  tb.innerHTML = records.length ? records.map(r => `
+    <tr class="hover:bg-gray-50">
+      <td class="px-5 py-3 font-medium">${r.studentName || r.studentId}</td>
+      <td class="px-5 py-3 text-gray-500">${r.subjectName || r.subjectId || '—'}</td>
+      <td class="px-5 py-3 text-gray-500">${r.sessionDate ? new Date(r.sessionDate).toLocaleDateString() : '—'}</td>
+      <td class="px-5 py-3 text-gray-500">${r.scannedAt ? new Date(r.scannedAt).toLocaleTimeString() : '—'}</td>
+    </tr>`).join('') : '<tr><td colspan="4" class="px-5 py-4 text-gray-400">No records found.</td></tr>';
+}
+
+// ─── Init ─────────────────────────────────────────────────
+showTab('overview');
+</script>
+</body>
+</html>

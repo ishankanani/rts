@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Professor Dashboard – RTS Attendance</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 font-sans">
+
+<div class="flex h-screen overflow-hidden">
+<!-- Sidebar -->
+<aside class="w-64 bg-blue-900 text-white flex flex-col flex-shrink-0">
+  <div class="p-6 border-b border-blue-800">
+    <h1 class="text-lg font-bold">RTS Attendance</h1>
+    <p class="text-xs text-blue-300 mt-1">Professor Portal</p>
+  </div>
+  <nav class="flex-1 p-4 space-y-1">
+    <button onclick="showTab('session')" class="nav-btn w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-blue-800 bg-blue-800" data-tab="session">📋 Live Session</button>
+    <button onclick="showTab('history')" class="nav-btn w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-blue-800" data-tab="history">📅 Session History</button>
+    <button onclick="showTab('subjects')" class="nav-btn w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-blue-800" data-tab="subjects">📚 My Subjects</button>
+  </nav>
+  <div class="p-4 border-t border-blue-800">
+    <p id="profName" class="text-sm text-blue-200 truncate"></p>
+    <button onclick="logout()" class="mt-2 text-xs text-red-300 hover:text-red-200">Sign out</button>
+  </div>
+</aside>
+
+<!-- Main -->
+<main class="flex-1 overflow-y-auto p-6">
+
+  <!-- LIVE SESSION -->
+  <div id="tab-session" class="tab-content">
+    <h2 class="text-2xl font-bold text-gray-800 mb-6">Live Session</h2>
+
+    <!-- Start session -->
+    <div id="noSession" class="bg-white rounded-xl shadow-sm p-6 mb-6">
+      <h3 class="font-semibold text-gray-700 mb-4">Start a New Session</h3>
+      <div class="flex gap-3 flex-wrap">
+        <select id="startSubjectId" class="border rounded-lg px-3 py-2 text-sm flex-1">
+          <option value="">Select your subject…</option>
+        </select>
+        <button onclick="startSession()" class="bg-green-600 text-white px-5 py-2 rounded-lg text-sm font-medium hover:bg-green-700">▶ Start Session</button>
+      </div>
+      <p id="startMsg" class="text-sm mt-2"></p>
+    </div>
+
+    <!-- Active session -->
+    <div id="activeSession" class="hidden">
+      <div class="bg-green-50 border border-green-200 rounded-xl p-5 mb-5">
+        <div class="flex items-center justify-between flex-wrap gap-3">
+          <div>
+            <span class="inline-flex items-center gap-1.5 bg-green-100 text-green-700 text-xs px-2.5 py-1 rounded-full font-medium">
+              <span class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span> Live
+            </span>
+            <h3 id="activeSubjectName" class="text-lg font-bold text-gray-800 mt-1"></h3>
+            <p id="activeSessionTime" class="text-sm text-gray-500"></p>
+          </div>
+          <button onclick="endSession()" class="bg-red-600 text-white px-5 py-2 rounded-lg text-sm font-medium hover:bg-red-700">■ End Session</button>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-4 border-b">
+          <h4 class="font-semibold text-gray-700">Attendance <span id="attendanceCount" class="text-blue-600">(0)</span></h4>
+          <span class="text-xs text-gray-400">Auto-refreshes every 5 sec</span>
+        </div>
+        <table class="w-full text-sm">
+          <thead class="bg-gray-50 text-gray-600 uppercase text-xs">
+            <tr>
+              <th class="text-left px-5 py-3">#</th>
+              <th class="text-left px-5 py-3">Student</th>
+              <th class="text-left px-5 py-3">Scanned At</th>
+            </tr>
+          </thead>
+          <tbody id="liveAttendanceTable" class="divide-y divide-gray-100">
+            <tr><td colspan="3" class="px-5 py-4 text-gray-400">Waiting for first scan…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- HISTORY -->
+  <div id="tab-history" class="tab-content hidden">
+    <h2 class="text-2xl font-bold text-gray-800 mb-6">Session History</h2>
+    <div id="historyList" class="space-y-4">
+      <p class="text-gray-400 text-sm">Loading…</p>
+    </div>
+  </div>
+
+  <!-- MY SUBJECTS -->
+  <div id="tab-subjects" class="tab-content hidden">
+    <h2 class="text-2xl font-bold text-gray-800 mb-6">My Subjects</h2>
+    <div id="mySubjectCards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+  </div>
+
+</main>
+</div>
+
+<script>
+const API = '';
+let token = localStorage.getItem('rts_token');
+let user = JSON.parse(localStorage.getItem('rts_user') || 'null');
+
+if (!user || user.role !== 'professor') { window.location.href = '/index.html'; }
+document.getElementById('profName').textContent = user?.name || 'Professor';
+
+const headers = () => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${token}` });
+const api = async (path, opts = {}) => {
+  const r = await fetch(`${API}${path}`, { ...opts, headers: { ...headers(), ...(opts.headers || {}) } });
+  return r.json();
+};
+
+let pollInterval = null;
+let currentSession = null;
+
+function showTab(name) {
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+  document.getElementById(`tab-${name}`).classList.remove('hidden');
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.classList.toggle('bg-blue-800', btn.dataset.tab === name);
+  });
+  if (name === 'session') initSession();
+  if (name === 'history') loadHistory();
+  if (name === 'subjects') loadMySubjects();
+}
+
+function logout() { localStorage.clear(); window.location.href = '/index.html'; }
+
+// ─── Session ──────────────────────────────────────────────
+async function initSession() {
+  // load my subjects for dropdown
+  const data = await api(`/api/subjects?professorId=${user.profileId}`);
+  const subjects = data.subjects || [];
+  const sel = document.getElementById('startSubjectId');
+  sel.innerHTML = '<option value="">Select your subject…</option>' + subjects.map(s => `<option value="${s.id}">${s.name} (${s.code || ''})</option>`).join('');
+
+  // check for existing active session for my subjects
+  const activData = await api('/api/sessions/active');
+  const activeSessions = activData.sessions || [];
+  const mySubjectIds = new Set(subjects.map(s => s.id));
+  const mine = activeSessions.find(s => mySubjectIds.has(s.subjectId));
+  if (mine) {
+    showActiveSession(mine, subjects);
+  } else {
+    document.getElementById('noSession').classList.remove('hidden');
+    document.getElementById('activeSession').classList.add('hidden');
+  }
+}
+
+function showActiveSession(session, subjects) {
+  currentSession = session;
+  document.getElementById('noSession').classList.add('hidden');
+  document.getElementById('activeSession').classList.remove('hidden');
+  document.getElementById('activeSubjectName').textContent = session.subjectName || session.subjectId;
+  document.getElementById('activeSessionTime').textContent = `Started: ${new Date(session.startTime).toLocaleTimeString()}`;
+  loadLiveAttendance();
+  if (pollInterval) clearInterval(pollInterval);
+  pollInterval = setInterval(loadLiveAttendance, 5000);
+}
+
+async function loadLiveAttendance() {
+  if (!currentSession) return;
+  const data = await api(`/api/attendance?sessionId=${currentSession.id}`);
+  const records = data.records || [];
+  const tb = document.getElementById('liveAttendanceTable');
+  document.getElementById('attendanceCount').textContent = `(${records.length})`;
+  tb.innerHTML = records.length ? records.map((r, i) => `
+    <tr class="hover:bg-gray-50">
+      <td class="px-5 py-3 text-gray-400">${i + 1}</td>
+      <td class="px-5 py-3 font-medium">${r.studentName || r.studentId}</td>
+      <td class="px-5 py-3 text-gray-500">${r.scannedAt ? new Date(r.scannedAt).toLocaleTimeString() : '—'}</td>
+    </tr>`).join('') : '<tr><td colspan="3" class="px-5 py-4 text-gray-400">Waiting for first scan…</td></tr>';
+}
+
+async function startSession() {
+  const subjectId = document.getElementById('startSubjectId').value;
+  const msg = document.getElementById('startMsg');
+  if (!subjectId) { msg.className = 'text-sm text-red-600'; msg.textContent = 'Select a subject first.'; return; }
+  msg.className = 'text-sm text-gray-400'; msg.textContent = 'Starting…';
+  const data = await api('/api/sessions', { method: 'POST', body: JSON.stringify({ subjectId }) });
+  if (data.session) {
+    msg.textContent = '';
+    showActiveSession(data.session);
+  } else {
+    msg.className = 'text-sm text-red-600';
+    msg.textContent = data.error || 'Could not start session';
+  }
+}
+
+async function endSession() {
+  if (!currentSession) return;
+  if (!confirm('End this session? Students will no longer be able to scan in.')) return;
+  const data = await api(`/api/sessions/${currentSession.id}/end`, { method: 'PUT' });
+  if (data.session || data.success) {
+    clearInterval(pollInterval);
+    currentSession = null;
+    document.getElementById('noSession').classList.remove('hidden');
+    document.getElementById('activeSession').classList.add('hidden');
+    document.getElementById('liveAttendanceTable').innerHTML = '<tr><td colspan="3" class="px-5 py-4 text-gray-400">Waiting for first scan…</td></tr>';
+  }
+}
+
+// ─── History ──────────────────────────────────────────────
+async function loadHistory() {
+  const data = await api(`/api/sessions?professorId=${user.profileId}`);
+  const sessions = (data.sessions || []).filter(s => s.endTime);
+  const el = document.getElementById('historyList');
+  if (!sessions.length) { el.innerHTML = '<p class="text-gray-400 text-sm">No past sessions yet.</p>'; return; }
+  el.innerHTML = sessions.map(s => `
+    <div class="bg-white rounded-xl p-5 shadow-sm">
+      <div class="flex items-start justify-between">
+        <div>
+          <h4 class="font-semibold text-gray-800">${s.subjectName || s.subjectId}</h4>
+          <p class="text-sm text-gray-500 mt-1">${new Date(s.startTime).toLocaleDateString()} · ${new Date(s.startTime).toLocaleTimeString()} – ${new Date(s.endTime).toLocaleTimeString()}</p>
+        </div>
+        <span class="text-sm font-medium text-blue-700 bg-blue-50 px-3 py-1 rounded-full">${s.attendanceCount || 0} present</span>
+      </div>
+    </div>`).join('');
+}
+
+// ─── My Subjects ──────────────────────────────────────────
+async function loadMySubjects() {
+  const data = await api(`/api/subjects?professorId=${user.profileId}`);
+  const subjects = data.subjects || [];
+  const el = document.getElementById('mySubjectCards');
+  el.innerHTML = subjects.length ? subjects.map(s => `
+    <div class="bg-white rounded-xl p-5 shadow-sm">
+      <p class="text-xs text-gray-400 uppercase tracking-wide">${s.code || ''}</p>
+      <h4 class="font-semibold text-gray-800 mt-1">${s.name}</h4>
+      <p class="text-sm text-gray-500 mt-2">Enrolled: ${Object.keys(s.enrolledStudents || {}).length} students</p>
+    </div>`).join('') : '<p class="text-gray-400 text-sm">No subjects assigned yet.</p>';
+}
+
+// ─── Init ─────────────────────────────────────────────────
+showTab('session');
+</script>
+</body>
+</html>

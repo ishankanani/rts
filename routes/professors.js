@@ -9,16 +9,16 @@ const encodeEmail = (e) => e.replace(/\./g, '__').replace(/@/g, '--');
 router.get('/', auth, requireRole('admin'), async (req, res) => {
   try {
     const snap = await db.ref('professors').get();
-    if (!snap.exists()) return res.json([]);
-    const list = [];
-    snap.forEach(c => list.push({ id: c.key, ...c.val() }));
-    res.json(list);
+    if (!snap.exists()) return res.json({ professors: [] });
+    const professors = [];
+    snap.forEach(c => professors.push({ id: c.key, ...c.val() }));
+    res.json({ professors });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 router.post('/', auth, requireRole('admin'), async (req, res) => {
   try {
-    const { name, email, password } = req.body;
+    const { name, email, password, department } = req.body;
     if (!name || !email || !password)
       return res.status(400).json({ error: 'name, email, password are required' });
 
@@ -31,12 +31,12 @@ router.post('/', auth, requireRole('admin'), async (req, res) => {
     await userRef.set({ name, email, role: 'professor', passwordHash, createdAt: new Date().toISOString() });
 
     const profRef = db.ref('professors').push();
-    await profRef.set({ userId: userRef.key, name, email, subjectIds: {}, createdAt: new Date().toISOString() });
+    await profRef.set({ userId: userRef.key, name, email, department: department || '', subjectIds: {}, createdAt: new Date().toISOString() });
 
     await db.ref(`emailIndex/${encodeEmail(email)}`).set(userRef.key);
     await db.ref(`userProfileIndex/${userRef.key}`).set(profRef.key);
 
-    res.status(201).json({ success: true, professorId: profRef.key, userId: userRef.key });
+    res.status(201).json({ professor: { id: profRef.key, name, email, department: department || '' } });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

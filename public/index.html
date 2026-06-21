@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RTS Smart Attendance</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background: linear-gradient(135deg, #1e3a5f 0%, #0f2540 100%); }
+</style>
+</head>
+<body class="min-h-screen flex items-center justify-center">
+<div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-8">
+  <div class="text-center mb-8">
+    <div class="w-16 h-16 bg-blue-900 rounded-full flex items-center justify-center mx-auto mb-4">
+      <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0M9 21v-6a2 2 0 012-2h2a2 2 0 012 2v6"/>
+      </svg>
+    </div>
+    <h1 class="text-2xl font-bold text-gray-800">Smart Attendance System</h1>
+    <p class="text-gray-500 text-sm mt-1">NFC-based attendance management</p>
+  </div>
+
+  <form id="loginForm" onsubmit="login(event)">
+    <div class="mb-4">
+      <label class="block text-sm font-medium text-gray-700 mb-1">Email Address</label>
+      <input type="email" id="email" required
+        class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+        placeholder="you@university.edu">
+    </div>
+    <div class="mb-6">
+      <label class="block text-sm font-medium text-gray-700 mb-1">Password</label>
+      <input type="password" id="password" required
+        class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+        placeholder="••••••••">
+    </div>
+    <p id="error" class="text-red-500 text-sm mb-4 hidden"></p>
+    <button type="submit" id="loginBtn"
+      class="w-full bg-blue-900 text-white py-3 rounded-lg font-semibold hover:bg-blue-800 transition">
+      Sign In
+    </button>
+  </form>
+
+  <div class="mt-6 pt-6 border-t text-center text-xs text-gray-400">
+    <p>Admin · Professor · Student portals</p>
+  </div>
+</div>
+
+<script>
+  const API = '';
+
+  const stored = localStorage.getItem('rts_user');
+  if (stored) {
+    const u = JSON.parse(stored);
+    window.location.href = `/${u.role}.html`;
+  }
+
+  async function login(e) {
+    e.preventDefault();
+    const btn = document.getElementById('loginBtn');
+    const err = document.getElementById('error');
+    btn.textContent = 'Signing in…';
+    btn.disabled = true;
+    err.classList.add('hidden');
+
+    try {
+      const res = await fetch(`${API}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: document.getElementById('email').value,
+          password: document.getElementById('password').value
+        })
+      });
+      const data = await res.json();
+      if (data.token) {
+        localStorage.setItem('rts_token', data.token);
+        localStorage.setItem('rts_user', JSON.stringify(data.user));
+        window.location.href = `/${data.user.role}.html`;
+      } else {
+        err.textContent = data.error || 'Invalid credentials';
+        err.classList.remove('hidden');
+      }
+    } catch {
+      err.textContent = 'Server unreachable. Try again.';
+      err.classList.remove('hidden');
+    }
+    btn.textContent = 'Sign In';
+    btn.disabled = false;
+  }
+</script>
+</body>
+</html>

@@ -35,7 +35,7 @@ router.post('/', auth, requireRole('professor'), async (req, res) => {
     await db.ref(`activeSessions/${subjectId}`).set(sessionRef.key);
     await db.ref(`subjectSessions/${subjectId}/${sessionRef.key}`).set(true);
 
-    res.status(201).json({ success: true, sessionId: sessionRef.key });
+    res.status(201).json({ session: { id: sessionRef.key, subjectId, subjectName: subject.name, startTime: now.toISOString(), status: 'active' } });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -43,7 +43,7 @@ router.post('/', auth, requireRole('professor'), async (req, res) => {
 router.get('/active', auth, async (req, res) => {
   try {
     const activeSnap = await db.ref('activeSessions').get();
-    if (!activeSnap.exists()) return res.json([]);
+    if (!activeSnap.exists()) return res.json({ sessions: [] });
 
     const sessions = [];
     const fetches = [];
@@ -53,7 +53,7 @@ router.get('/active', auth, async (req, res) => {
       }));
     });
     await Promise.all(fetches);
-    res.json(sessions);
+    res.json({ sessions });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -61,14 +61,14 @@ router.get('/active', auth, async (req, res) => {
 router.get('/', auth, requireRole('admin', 'professor'), async (req, res) => {
   try {
     const snap = await db.ref('sessions').get();
-    if (!snap.exists()) return res.json([]);
+    if (!snap.exists()) return res.json({ sessions: [] });
     const sessions = [];
     snap.forEach(c => sessions.push({ id: c.key, ...c.val() }));
     const filtered = req.user.role === 'admin'
       ? sessions
       : sessions.filter(s => s.professorId === req.user.profileId);
     filtered.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-    res.json(filtered);
+    res.json({ sessions: filtered });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

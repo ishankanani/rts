@@ -1,8 +1,8 @@
 require('dotenv').config();
-// Allow self-signed / intercepted certs (corporate networks, antivirus SSL inspection)
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 const express = require('express');
 const cors = require('cors');
+const path = require('path');
 
 const app = express();
 
@@ -17,7 +17,13 @@ app.use('/api/sessions', require('../routes/sessions'));
 app.use('/api/attendance', require('../routes/attendance'));
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok', timestamp: new Date().toISOString() }));
-app.get('/', (req, res) => res.json({ name: 'Attendance API', version: '1.0.0' }));
+
+app.use(express.static(path.join(__dirname, '../public')));
+
+app.get('/', (req, res) => res.sendFile(path.join(__dirname, '../public/index.html')));
+app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, '../public/admin.html')));
+app.get('/professor', (req, res) => res.sendFile(path.join(__dirname, '../public/professor.html')));
+app.get('/student', (req, res) => res.sendFile(path.join(__dirname, '../public/student.html')));
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
